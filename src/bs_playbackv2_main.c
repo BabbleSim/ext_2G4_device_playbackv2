@@ -23,12 +23,12 @@
 
 static FILE* tx_f= NULL, *rx_f= NULL, *RSSI_f = NULL, *CCA_f = NULL;
 
-static p2G4_txv2_t tx_s;
+static p2G4_tx2v1_t tx_s;
 uint8_t *tx_packet = NULL;
-static p2G4_rssi_t RSSI_s;
-static p2G4_rxv2_t rx_s;
+static p2G4_rssiv2_t RSSI_s;
+static p2G4_rx2v1_t rx_s;
 static p2G4_address_t rx_phy_addr[16];
-static p2G4_cca_t cca_s;
+static p2G4_ccav2_t cca_s;
 
 static void open_one_input_file(const char* inputf, const char *type,
                                 char *filename, FILE **file){
@@ -93,8 +93,8 @@ void read_next_tx(){
     int read;
     double center_freq = 0;
     double power = 0;
-    p2G4_freq_t freq;
-    p2G4_txv2_t *txs = &tx_s;
+    p2G4_freq2_t freq;
+    p2G4_tx2v1_t *txs = &tx_s;
     read = fscanf(tx_f,
         "%"SCNtime",%"SCNtime",\
         %"SCNtime",%"SCNtime",\
@@ -121,7 +121,7 @@ void read_next_tx(){
 
         &txs->packet_size);
 
-    p2G4_freq_from_d(center_freq, 0, &freq);
+    freq = p2G4_freq2_from_d(center_freq);
 
     txs->radio_params.center_freq = freq;
     txs->power_level = p2G4_power_from_d(power);
@@ -178,8 +178,7 @@ void read_next_rx(){
     int read;
     double center_freq = 0;
     double ant_gain = 0;
-    p2G4_freq_t freq;
-    p2G4_rxv2_t *req = &rx_s;
+    p2G4_rx2v1_t *req = &rx_s;
     read = fscanf(rx_f,
         "%"SCNtime",%"SCNu32",\
         %"SCNu8",\"[",
@@ -236,9 +235,7 @@ void read_next_rx(){
 
     if (rx_check_read(read, 15)) return;
 
-    p2G4_freq_from_d(center_freq, 0, &freq);
-
-    req->radio_params.center_freq = freq;
+    req->radio_params.center_freq = p2G4_freq2_from_d(center_freq);
     req->antenna_gain = p2G4_power_from_d(ant_gain);
 
     bs_skipline(rx_f); //skip remainder of the line
@@ -260,8 +257,7 @@ void read_next_RSSI() {
     int read;
     double center_freq = 0;
     double ant_gain = 0;
-    p2G4_rssi_t *Req = &RSSI_s;
-    p2G4_freq_t freq;
+    p2G4_rssiv2_t *Req = &RSSI_s;
     read = fscanf(RSSI_f,
         "%"SCNtime","
         "%"SCNu16","
@@ -273,9 +269,7 @@ void read_next_RSSI() {
         &ant_gain
         );
 
-    p2G4_freq_from_d(center_freq, 0, &freq);
-
-    Req->radio_params.center_freq = freq;
+    Req->radio_params.center_freq = p2G4_freq2_from_d(center_freq);
     Req->antenna_gain = p2G4_power_from_d(ant_gain);
 
     if ( read < 3 ){
@@ -310,8 +304,7 @@ void read_next_CCA() {
     double mod_thresh = 0;
     double rssi_thresh = 0;
 
-    p2G4_cca_t *req = &cca_s;
-    p2G4_freq_t freq;
+    p2G4_ccav2_t *req = &cca_s;
     read = fscanf(CCA_f,
         "%"SCNtime","
         "%"SCNu32","
@@ -343,9 +336,7 @@ void read_next_CCA() {
         &req->abort.recheck_time
         );
 
-    p2G4_freq_from_d(center_freq, 0, &freq);
-
-    req->radio_params.center_freq = freq;
+    req->radio_params.center_freq = p2G4_freq2_from_d(center_freq);
     req->antenna_gain = p2G4_power_from_d(ant_gain);
     req->mod_threshold = p2G4_RSSI_value_from_dBm(mod_thresh);
     req->rssi_threshold = p2G4_RSSI_value_from_dBm(rssi_thresh);
@@ -390,7 +381,7 @@ int main(int argc, char *argv[]) {
         (tx_s.start_tx_time < RSSI_s.meas_time) &&
         (tx_s.start_tx_time < cca_s.start_time)) {
       p2G4_tx_done_t tx_done_s;
-      result =  p2G4_dev_req_txv2_c_b(&tx_s, tx_packet, &tx_done_s);
+      result =  p2G4_dev_req_tx2v1_c_b(&tx_s, tx_packet, &tx_done_s);
       read_next_tx();
     } else if ((rx_f !=  NULL) &&
               (rx_s.start_time < tx_s.start_tx_time) &&
@@ -398,7 +389,7 @@ int main(int argc, char *argv[]) {
               (rx_s.start_time < cca_s.start_time)) {
       p2G4_rxv2_done_t rx_done_s;
       packet_ptr = NULL;
-      result = p2G4_dev_req_rxv2_c_b(&rx_s, rx_phy_addr, &rx_done_s, &packet_ptr, 0, NULL);
+      result = p2G4_dev_req_rx2v1_c_b(&rx_s, rx_phy_addr, &rx_done_s, &packet_ptr, 0, NULL);
       free(packet_ptr);
       read_next_rx();
     } else if ((RSSI_f !=  NULL) &&
@@ -406,14 +397,14 @@ int main(int argc, char *argv[]) {
               (RSSI_s.meas_time < tx_s.start_tx_time) &&
               (RSSI_s.meas_time < cca_s.start_time)) {
       p2G4_rssi_done_t RSSI_done_s;
-      result = p2G4_dev_req_RSSI_c_b(&RSSI_s, &RSSI_done_s);
+      result = p2G4_dev_req_RSSIv2_c_b(&RSSI_s, &RSSI_done_s);
       read_next_RSSI();
     } else if ((CCA_f !=  NULL) &&
         (cca_s.start_time < rx_s.start_time) &&
         (cca_s.start_time < tx_s.start_tx_time) &&
         (cca_s.start_time < RSSI_s.meas_time)) {
       p2G4_cca_done_t cca_done_s;
-      result = p2G4_dev_req_cca_c_b(&cca_s, &cca_done_s);
+      result = p2G4_dev_req_ccav2_c_b(&cca_s, &cca_done_s);
       read_next_CCA();
     }
     if (result == -1) {
